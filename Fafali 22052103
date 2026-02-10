@@ -1,0 +1,1058 @@
+const express = require('express');
+const cors = require('cors');
+const fs = require('fs').promises;
+const path = require('path');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Data storage
+let data = {
+  students: [],
+  instructors: [],
+  courses: [],
+  enrollments: [],
+  assignments: [],
+  grades: []
+};
+
+// Initialize data from files
+async function initializeData() {
+  try {
+    const dataDir = path.join(__dirname, 'data');
+    
+    // Read all data files
+    const entities = ['students', 'instructors', 'courses', 'enrollments', 'assignments', 'grades'];
+    
+    for (const entity of entities) {
+      try {
+        const filePath = path.join(dataDir, `${entity}.json`);
+        const fileData = await fs.readFile(filePath, 'utf8');
+        data[entity] = JSON.parse(fileData);
+        console.log(`Loaded ${data[entity].length} ${entity}`);
+      } catch (err) {
+        console.log(`No data file found for ${entity}, starting with empty array`);
+        data[entity] = [];
+      }
+    }
+  } catch (error) {
+    console.error('Error initializing data:', error);
+  }
+}
+
+// Helper function for response formatting
+function formatResponse(data) {
+  return {
+    status: 'success',
+    data: data
+  };
+}
+
+// Helper function for error handling
+function formatError(message) {
+  return {
+    status: 'error',
+    message: message
+  };
+}
+
+// Generate a new ID
+function generateId(collection) {
+  if (collection.length === 0) return 1;
+  return Math.max(...collection.map(item => item.id)) + 1;
+}
+
+// ========== STUDENTS ENDPOINTS ==========
+app.get('/students', (req, res) => {
+  try {
+    res.json(formatResponse(data.students));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.get('/students/:id', (req, res) => {
+  try {
+    const student = data.students.find(s => s.id === parseInt(req.params.id));
+    if (!student) {
+      return res.status(404).json(formatError('Student not found'));
+    }
+    res.json(formatResponse(student));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.post('/students', (req, res) => {
+  try {
+    const requiredFields = ['firstName', 'lastName', 'email', 'enrollmentDate'];
+    for (const field of requiredFields) {
+      if (!req.body[field]) {
+        return res.status(400).json(formatError(`${field} is required`));
+      }
+    }
+
+    // Check if email already exists
+    if (data.students.some(s => s.email === req.body.email)) {
+      return res.status(400).json(formatError('Email already exists'));
+    }
+
+    const newStudent = {
+      id: generateId(data.students),
+      firstName: req.body.firstName,
+      lastName: req.body.lastName,
+      email: req.body.email,
+      enrollmentDate: req.body.enrollmentDate,
+      major: req.body.major || null,
+      gpa: req.body.gpa || null,
+      year: req.body.year || 'Freshman',
+      active: req.body.active !== undefined ? req.body.active : true
+    };
+
+    data.students.push(newStudent);
+    res.status(201).json(formatResponse(newStudent));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.put('/students/:id', (req, res) => {
+  try {
+    const index = data.students.findIndex(s => s.id === parseInt(req.params.id));
+    if (index === -1) {
+      return res.status(404).json(formatError('Student not found'));
+    }
+
+    const updatedStudent = {
+      ...data.students[index],
+      ...req.body,
+      id: data.students[index].id // Prevent ID change
+    };
+
+    data.students[index] = updatedStudent;
+    res.json(formatResponse(updatedStudent));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.delete('/students/:id', (req, res) => {
+  try {
+    const index = data.students.findIndex(s => s.id === parseInt(req.params.id));
+    if (index === -1) {
+      return res.status(404).json(formatError('Student not found'));
+    }
+
+    data.students.splice(index, 1);
+    res.json(formatResponse({ message: 'Student deleted successfully' }));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+// ========== INSTRUCTORS ENDPOINTS ==========
+app.get('/instructors', (req, res) => {
+  try {
+    res.json(formatResponse(data.instructors));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.get('/instructors/:id', (req, res) => {
+  try {
+    const instructor = data.instructors.find(i => i.id === parseInt(req.params.id));
+    if (!instructor) {
+      return res.status(404).json(formatError('Instructor not found'));
+    }
+    res.json(formatResponse(instructor));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.post('/instructors', (req, res) => {
+  try {
+    const requiredFields = ['firstName', 'lastName', 'email', 'department'];
+    for (const field of requiredFields) {
+      if (!req.body[field]) {
+        return res.status(400).json(formatError(`${field} is required`));
+      }
+    }
+
+    // Check if email already exists
+    if (data.instructors.some(i => i.email === req.body.email)) {
+      return res.status(400).json(formatError('Email already exists'));
+    }
+
+    const newInstructor = {
+      id: generateId(data.instructors),
+      firstName: req.body.firstName,
+      lastName: req.body.lastName,
+      email: req.body.email,
+      department: req.body.department,
+      hireDate: req.body.hireDate || new Date().toISOString().split('T')[0],
+      officeLocation: req.body.officeLocation || null,
+      specialty: req.body.specialty || null
+    };
+
+    data.instructors.push(newInstructor);
+    res.status(201).json(formatResponse(newInstructor));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+// ========== COURSES ENDPOINTS ==========
+app.get('/courses', (req, res) => {
+  try {
+    // Join instructor information if requested
+    let courses = [...data.courses];
+    if (req.query.include === 'instructor') {
+      courses = courses.map(course => {
+        const instructor = data.instructors.find(i => i.id === course.instructorId);
+        return {
+          ...course,
+          instructor: instructor || null
+        };
+      });
+    }
+    res.json(formatResponse(courses));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.get('/courses/:id', (req, res) => {
+  try {
+    const course = data.courses.find(c => c.id === parseInt(req.params.id));
+    if (!course) {
+      return res.status(404).json(formatError('Course not found'));
+    }
+    
+    let responseData = { ...course };
+    if (req.query.include === 'instructor') {
+      const instructor = data.instructors.find(i => i.id === course.instructorId);
+      responseData.instructor = instructor || null;
+    }
+    
+    res.json(formatResponse(responseData));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.post('/courses', (req, res) => {
+  try {
+    const requiredFields = ['code', 'name', 'credits', 'department', 'instructorId'];
+    for (const field of requiredFields) {
+      if (!req.body[field]) {
+        return res.status(400).json(formatError(`${field} is required`));
+      }
+    }
+
+    // Check if instructor exists
+    const instructor = data.instructors.find(i => i.id === req.body.instructorId);
+    if (!instructor) {
+      return res.status(400).json(formatError('Instructor not found'));
+    }
+
+    const newCourse = {
+      id: generateId(data.courses),
+      code: req.body.code,
+      name: req.body.name,
+      credits: req.body.credits,
+      department: req.body.department,
+      instructorId: req.body.instructorId,
+      capacity: req.body.capacity || 30,
+      schedule: req.body.schedule || 'TBD',
+      prerequisites: req.body.prerequisites || []
+    };
+
+    data.courses.push(newCourse);
+    res.status(201).json(formatResponse(newCourse));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+// ========== ENROLLMENTS ENDPOINTS ==========
+app.get('/enrollments', (req, res) => {
+  try {
+    let enrollments = [...data.enrollments];
+    
+    // Include student and course information if requested
+    if (req.query.include === 'student' || req.query.include === 'course') {
+      enrollments = enrollments.map(enrollment => {
+        const result = { ...enrollment };
+        if (req.query.include.includes('student')) {
+          const student = data.students.find(s => s.id === enrollment.studentId);
+          result.student = student || null;
+        }
+        if (req.query.include.includes('course')) {
+          const course = data.courses.find(c => c.id === enrollment.courseId);
+          result.course = course || null;
+        }
+        return result;
+      });
+    }
+    
+    res.json(formatResponse(enrollments));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.get('/enrollments/:id', (req, res) => {
+  try {
+    const enrollment = data.enrollments.find(e => e.id === parseInt(req.params.id));
+    if (!enrollment) {
+      return res.status(404).json(formatError('Enrollment not found'));
+    }
+    
+    let responseData = { ...enrollment };
+    if (req.query.include) {
+      const includes = req.query.include.split(',');
+      if (includes.includes('student')) {
+        const student = data.students.find(s => s.id === enrollment.studentId);
+        responseData.student = student || null;
+      }
+      if (includes.includes('course')) {
+        const course = data.courses.find(c => c.id === enrollment.courseId);
+        responseData.course = course || null;
+      }
+    }
+    
+    res.json(formatResponse(responseData));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.post('/enrollments', (req, res) => {
+  try {
+    const requiredFields = ['studentId', 'courseId', 'semester'];
+    for (const field of requiredFields) {
+      if (!req.body[field]) {
+        return res.status(400).json(formatError(`${field} is required`));
+      }
+    }
+
+    // Check if student exists
+    const student = data.students.find(s => s.id === req.body.studentId);
+    if (!student) {
+      return res.status(400).json(formatError('Student not found'));
+    }
+
+    // Check if course exists
+    const course = data.courses.find(c => c.id === req.body.courseId);
+    if (!course) {
+      return res.status(400).json(formatError('Course not found'));
+    }
+
+    // Check if already enrolled
+    const existingEnrollment = data.enrollments.find(
+      e => e.studentId === req.body.studentId && 
+           e.courseId === req.body.courseId && 
+           e.semester === req.body.semester
+    );
+    if (existingEnrollment) {
+      return res.status(400).json(formatError('Student already enrolled in this course for the semester'));
+    }
+
+    const newEnrollment = {
+      id: generateId(data.enrollments),
+      studentId: req.body.studentId,
+      courseId: req.body.courseId,
+      enrollmentDate: req.body.enrollmentDate || new Date().toISOString().split('T')[0],
+      grade: req.body.grade || null,
+      status: req.body.status || 'enrolled',
+      semester: req.body.semester
+    };
+
+    data.enrollments.push(newEnrollment);
+    res.status(201).json(formatResponse(newEnrollment));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+// ========== ASSIGNMENTS ENDPOINTS ==========
+app.get('/assignments', (req, res) => {
+  try {
+    res.json(formatResponse(data.assignments));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.get('/assignments/:id', (req, res) => {
+  try {
+    const assignment = data.assignments.find(a => a.id === parseInt(req.params.id));
+    if (!assignment) {
+      return res.status(404).json(formatError('Assignment not found'));
+    }
+    res.json(formatResponse(assignment));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.post('/assignments', (req, res) => {
+  try {
+    const requiredFields = ['courseId', 'title', 'dueDate', 'maxPoints'];
+    for (const field of requiredFields) {
+      if (!req.body[field]) {
+        return res.status(400).json(formatError(`${field} is required`));
+      }
+    }
+
+    // Check if course exists
+    const course = data.courses.find(c => c.id === req.body.courseId);
+    if (!course) {
+      return res.status(400).json(formatError('Course not found'));
+    }
+
+    const newAssignment = {
+      id: generateId(data.assignments),
+      courseId: req.body.courseId,
+      title: req.body.title,
+      description: req.body.description || '',
+      dueDate: req.body.dueDate,
+      maxPoints: req.body.maxPoints,
+      type: req.body.type || 'homework'
+    };
+
+    data.assignments.push(newAssignment);
+    res.status(201).json(formatResponse(newAssignment));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+// ========== GRADES ENDPOINTS ==========
+app.get('/grades', (req, res) => {
+  try {
+    res.json(formatResponse(data.grades));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.get('/grades/:id', (req, res) => {
+  try {
+    const grade = data.grades.find(g => g.id === parseInt(req.params.id));
+    if (!grade) {
+      return res.status(404).json(formatError('Grade not found'));
+    }
+    res.json(formatResponse(grade));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+app.post('/grades', (req, res) => {
+  try {
+    const requiredFields = ['enrollmentId', 'assignmentId', 'score'];
+    for (const field of requiredFields) {
+      if (!req.body[field]) {
+        return res.status(400).json(formatError(`${field} is required`));
+      }
+    }
+
+    // Check if enrollment exists
+    const enrollment = data.enrollments.find(e => e.id === req.body.enrollmentId);
+    if (!enrollment) {
+      return res.status(400).json(formatError('Enrollment not found'));
+    }
+
+    // Check if assignment exists
+    const assignment = data.assignments.find(a => a.id === req.body.assignmentId);
+    if (!assignment) {
+      return res.status(400).json(formatError('Assignment not found'));
+    }
+
+    // Check if grade already exists for this assignment and enrollment
+    const existingGrade = data.grades.find(
+      g => g.enrollmentId === req.body.enrollmentId && 
+           g.assignmentId === req.body.assignmentId
+    );
+    if (existingGrade) {
+      return res.status(400).json(formatError('Grade already exists for this assignment and enrollment'));
+    }
+
+    const newGrade = {
+      id: generateId(data.grades),
+      enrollmentId: req.body.enrollmentId,
+      assignmentId: req.body.assignmentId,
+      score: req.body.score,
+      submittedDate: req.body.submittedDate || new Date().toISOString().split('T')[0],
+      feedback: req.body.feedback || ''
+    };
+
+    data.grades.push(newGrade);
+    res.status(201).json(formatResponse(newGrade));
+  } catch (error) {
+    res.status(500).json(formatError(error.message));
+  }
+});
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'success',
+    message: 'API is running',
+    timestamp: new Date().toISOString(),
+    data: {
+      students: data.students.length,
+      instructors: data.instructors.length,
+      courses: data.courses.length,
+      enrollments: data.enrollments.length,
+      assignments: data.assignments.length,
+      grades: data.grades.length
+    }
+  });
+});
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json(formatError('Endpoint not found'));
+});
+
+// Error handler
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json(formatError('Internal server error'));
+});
+
+// Initialize and start server
+initializeData().then(() => {
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+    console.log('Available endpoints:');
+    console.log('  GET  /students');
+    console.log('  POST /students');
+    console.log('  GET  /instructors');
+    console.log('  POST /instructors');
+    console.log('  GET  /courses');
+    console.log('  POST /courses');
+    console.log('  GET  /enrollments');
+    console.log('  POST /enrollments');
+    console.log('  GET  /assignments');
+    console.log('  POST /assignments');
+    console.log('  GET  /grades');
+    console.log('  POST /grades');
+    console.log('  GET  /health');
+  });
+});
+
+
+
+{
+  "name": "university-api",
+  "version": "1.0.0",
+  "description": "University API for practicing API development",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "test": "playwright test",
+    "test:students:get": "playwright test tests/students-get.spec.js",
+    "test:students:post": "playwright test tests/students-post.spec.js",
+    "test:instructors:get": "playwright test tests/instructors-get.spec.js",
+    "test:instructors:post": "playwright test tests/instructors-post.spec.js",
+    "test:enrollments:get": "playwright test tests/enrollments-get.spec.js",
+    "test:enrollments:post": "playwright test tests/enrollments-post.spec.js",
+    "test:courses:get": "playwright test tests/courses-get.spec.js",
+    "test:courses:post": "playwright test tests/courses-post.spec.js",
+    "test:assignments:get": "playwright test tests/assignments-get.spec.js",
+    "test:assignments:post": "playwright test tests/assignments-post.spec.js",
+    "test:grades:get": "playwright test tests/grades-get.spec.js",
+    "test:grades:post": "playwright test tests/grades-post.spec.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1",
+    "@playwright/test": "^1.40.0"
+  },
+  "keywords": ["api", "practice", "university", "express"],
+  "author": "",
+  "license": "MIT"
+}
+
+
+[
+  {
+    "id": 1,
+    "firstName": "John",
+    "lastName": "Doe",
+    "email": "john.doe@university.edu",
+    "enrollmentDate": "2023-09-01",
+    "major": "Computer Science",
+    "gpa": 3.8,
+    "year": "Sophomore",
+    "active": true
+  },
+  {
+    "id": 2,
+    "firstName": "Jane",
+    "lastName": "Smith",
+    "email": "jane.smith@university.edu",
+    "enrollmentDate": "2022-09-01",
+    "major": "Mathematics",
+    "gpa": 3.9,
+    "year": "Junior",
+    "active": true
+  },
+  {
+    "id": 3,
+    "firstName": "Alice",
+    "lastName": "Johnson",
+    "email": "alice.johnson@university.edu",
+    "enrollmentDate": "2021-09-01",
+    "major": "Physics",
+    "gpa": 3.7,
+    "year": "Senior",
+    "active": true
+  },
+  {
+    "id": 4,
+    "firstName": "Bob",
+    "lastName": "Williams",
+    "email": "bob.williams@university.edu",
+    "enrollmentDate": "2023-09-01",
+    "major": "Biology",
+    "gpa": 3.5,
+    "year": "Sophomore",
+    "active": true
+  },
+  {
+    "id": 5,
+    "firstName": "Charlie",
+    "lastName": "Brown",
+    "email": "charlie.brown@university.edu",
+    "enrollmentDate": "2020-09-01",
+    "major": "Chemistry",
+    "gpa": 3.6,
+    "year": "Senior",
+    "active": true
+  },
+  {
+    "id": 6,
+    "firstName": "Diana",
+    "lastName": "Miller",
+    "email": "diana.miller@university.edu",
+    "enrollmentDate": "2023-01-15",
+    "major": "Computer Science",
+    "gpa": 3.9,
+    "year": "Freshman",
+    "active": true
+  },
+  {
+    "id": 7,
+    "firstName": "Edward",
+    "lastName": "Davis",
+    "email": "edward.davis@university.edu",
+    "enrollmentDate": "2022-09-01",
+    "major": "Mathematics",
+    "gpa": 3.4,
+    "year": "Junior",
+    "active": true
+  },
+  {
+    "id": 8,
+    "firstName": "Fiona",
+    "lastName": "Garcia",
+    "email": "fiona.garcia@university.edu",
+    "enrollmentDate": "2023-09-01",
+    "major": "Engineering",
+    "gpa": 3.8,
+    "year": "Sophomore",
+    "active": true
+  }
+]
+
+[
+  {
+    "id": 1,
+    "firstName": "Robert",
+    "lastName": "Wilson",
+    "email": "robert.wilson@university.edu",
+    "department": "Computer Science",
+    "hireDate": "2015-08-15",
+    "officeLocation": "CS Building 301",
+    "specialty": "Algorithms"
+  },
+  {
+    "id": 2,
+    "firstName": "Sarah",
+    "lastName": "Chen",
+    "email": "sarah.chen@university.edu",
+    "department": "Mathematics",
+    "hireDate": "2018-01-10",
+    "officeLocation": "Math Building 205",
+    "specialty": "Calculus"
+  },
+  {
+    "id": 3,
+    "firstName": "Michael",
+    "lastName": "Thompson",
+    "email": "michael.thompson@university.edu",
+    "department": "Physics",
+    "hireDate": "2010-09-01",
+    "officeLocation": "Physics Building 101",
+    "specialty": "Quantum Mechanics"
+  },
+  {
+    "id": 4,
+    "firstName": "Jennifer",
+    "lastName": "Martinez",
+    "email": "jennifer.martinez@university.edu",
+    "department": "Biology",
+    "hireDate": "2019-03-15",
+    "officeLocation": "Biology Building 302",
+    "specialty": "Genetics"
+  },
+  {
+    "id": 5,
+    "firstName": "David",
+    "lastName": "Kim",
+    "email": "david.kim@university.edu",
+    "department": "Chemistry",
+    "hireDate": "2012-08-20",
+    "officeLocation": "Chemistry Building 104",
+    "specialty": "Organic Chemistry"
+  }
+]
+[
+  {
+    "id": 1,
+    "code": "CS101",
+    "name": "Introduction to Computer Science",
+    "credits": 3,
+    "department": "Computer Science",
+    "instructorId": 1,
+    "capacity": 40,
+    "schedule": "MWF 10:00-10:50",
+    "prerequisites": []
+  },
+  {
+    "id": 2,
+    "code": "MATH201",
+    "name": "Calculus I",
+    "credits": 4,
+    "department": "Mathematics",
+    "instructorId": 2,
+    "capacity": 35,
+    "schedule": "TTH 9:00-10:15",
+    "prerequisites": []
+  },
+  {
+    "id": 3,
+    "code": "PHYS101",
+    "name": "Physics I",
+    "credits": 4,
+    "department": "Physics",
+    "instructorId": 3,
+    "capacity": 30,
+    "schedule": "MWF 11:00-11:50",
+    "prerequisites": []
+  },
+  {
+    "id": 4,
+    "code": "BIO101",
+    "name": "Biology I",
+    "credits": 4,
+    "department": "Biology",
+    "instructorId": 4,
+    "capacity": 25,
+    "schedule": "TTH 10:30-11:45",
+    "prerequisites": []
+  },
+  {
+    "id": 5,
+    "code": "CHEM101",
+    "name": "Chemistry I",
+    "credits": 4,
+    "department": "Chemistry",
+    "instructorId": 5,
+    "capacity": 30,
+    "schedule": "MWF 1:00-1:50",
+    "prerequisites": []
+  },
+  {
+    "id": 6,
+    "code": "CS201",
+    "name": "Data Structures",
+    "credits": 3,
+    "department": "Computer Science",
+    "instructorId": 1,
+    "capacity": 30,
+    "schedule": "TTH 1:00-2:15",
+    "prerequisites": ["CS101"]
+  },
+  {
+    "id": 7,
+    "code": "MATH202",
+    "name": "Calculus II",
+    "credits": 4,
+    "department": "Mathematics",
+    "instructorId": 2,
+    "capacity": 30,
+    "schedule": "MWF 2:00-2:50",
+    "prerequisites": ["MATH201"]
+  }
+]
+
+[
+  {
+    "id": 1,
+    "studentId": 1,
+    "courseId": 1,
+    "enrollmentDate": "2024-01-15",
+    "grade": "A",
+    "status": "completed",
+    "semester": "Spring 2024"
+  },
+  {
+    "id": 2,
+    "studentId": 1,
+    "courseId": 2,
+    "enrollmentDate": "2024-01-15",
+    "grade": "B+",
+    "status": "completed",
+    "semester": "Spring 2024"
+  },
+  {
+    "id": 3,
+    "studentId": 2,
+    "courseId": 3,
+    "enrollmentDate": "2024-01-15",
+    "grade": "A-",
+    "status": "completed",
+    "semester": "Spring 2024"
+  },
+  {
+    "id": 4,
+    "studentId": 2,
+    "courseId": 4,
+    "enrollmentDate": "2024-01-15",
+    "grade": "A",
+    "status": "completed",
+    "semester": "Spring 2024"
+  },
+  {
+    "id": 5,
+    "studentId": 3,
+    "courseId": 5,
+    "enrollmentDate": "2024-01-15",
+    "grade": "B",
+    "status": "completed",
+    "semester": "Spring 2024"
+  },
+  {
+    "id": 6,
+    "studentId": 3,
+    "courseId": 6,
+    "enrollmentDate": "2024-01-15",
+    "grade": "A-",
+    "status": "completed",
+    "semester": "Spring 2024"
+  },
+  {
+    "id": 7,
+    "studentId": 4,
+    "courseId": 1,
+    "enrollmentDate": "2024-01-15",
+    "grade": "C+",
+    "status": "completed",
+    "semester": "Spring 2024"
+  },
+  {
+    "id": 8,
+    "studentId": 5,
+    "courseId": 2,
+    "enrollmentDate": "2024-01-15",
+    "grade": "B-",
+    "status": "completed",
+    "semester": "Spring 2024"
+  },
+  {
+    "id": 9,
+    "studentId": 6,
+    "courseId": 1,
+    "enrollmentDate": "2024-08-20",
+    "grade": null,
+    "status": "enrolled",
+    "semester": "Fall 2024"
+  },
+  {
+    "id": 10,
+    "studentId": 6,
+    "courseId": 2,
+    "enrollmentDate": "2024-08-20",
+    "grade": null,
+    "status": "enrolled",
+    "semester": "Fall 2024"
+  },
+  {
+    "id": 11,
+    "studentId": 7,
+    "courseId": 6,
+    "enrollmentDate": "2024-08-20",
+    "grade": null,
+    "status": "enrolled",
+    "semester": "Fall 2024"
+  },
+  {
+    "id": 12,
+    "studentId": 8,
+    "courseId": 7,
+    "enrollmentDate": "2024-08-20",
+    "grade": null,
+    "status": "enrolled",
+    "semester": "Fall 2024"
+  },
+  {
+    "id": 13,
+    "studentId": 1,
+    "courseId": 6,
+    "enrollmentDate": "2024-08-20",
+    "grade": null,
+    "status": "enrolled",
+    "semester": "Fall 2024"
+  },
+  {
+    "id": 14,
+    "studentId": 2,
+    "courseId": 7,
+    "enrollmentDate": "2024-08-20",
+    "grade": null,
+    "status": "enrolled",
+    "semester": "Fall 2024"
+  }
+]
+[
+  {
+    "id": 1,
+    "courseId": 1,
+    "title": "Introduction to Programming",
+    "description": "Write your first Python program",
+    "dueDate": "2024-02-01",
+    "maxPoints": 100,
+    "type": "homework"
+  },
+  {
+    "id": 2,
+    "courseId": 1,
+    "title": "Variables and Data Types",
+    "description": "Practice with different data types",
+    "dueDate": "2024-02-08",
+    "maxPoints": 100,
+    "type": "homework"
+  },
+  {
+    "id": 3,
+    "courseId": 2,
+    "title": "Limits and Continuity",
+    "description": "Problems on limits and continuity",
+    "dueDate": "2024-02-05",
+    "maxPoints": 100,
+    "type": "homework"
+  },
+  {
+    "id": 4,
+    "courseId": 3,
+    "title": "Newton's Laws",
+    "description": "Apply Newton's laws to various problems",
+    "dueDate": "2024-02-10",
+    "maxPoints": 100,
+    "type": "lab"
+  },
+  {
+    "id": 5,
+    "courseId": 6,
+    "title": "Linked Lists Implementation",
+    "description": "Implement a linked list in Python",
+    "dueDate": "2024-09-15",
+    "maxPoints": 100,
+    "type": "project"
+  },
+  {
+    "id": 6,
+    "courseId": 7,
+    "title": "Integration Techniques",
+    "description": "Practice various integration methods",
+    "dueDate": "2024-09-20",
+    "maxPoints": 100,
+    "type": "homework"
+  }
+]
+[
+  {
+    "id": 1,
+    "enrollmentId": 1,
+    "assignmentId": 1,
+    "score": 95,
+    "submittedDate": "2024-01-30",
+    "feedback": "Excellent work!"
+  },
+  {
+    "id": 2,
+    "enrollmentId": 1,
+    "assignmentId": 2,
+    "score": 88,
+    "submittedDate": "2024-02-07",
+    "feedback": "Good, but watch your variable naming."
+  },
+  {
+    "id": 3,
+    "enrollmentId": 2,
+    "assignmentId": 3,
+    "score": 92,
+    "submittedDate": "2024-02-04",
+    "feedback": "Well done on the limit problems."
+  },
+  {
+    "id": 4,
+    "enrollmentId": 7,
+    "assignmentId": 1,
+    "score": 75,
+    "submittedDate": "2024-01-31",
+    "feedback": "You need to test your code more thoroughly."
+  },
+  {
+    "id": 5,
+    "enrollmentId": 8,
+    "assignmentId": 3,
+    "score": 70,
+    "submittedDate": "2024-02-05",
+    "feedback": "Review the continuity concepts."
+  },
+  {
+    "id": 6,
+    "enrollmentId": 3,
+    "assignmentId": 4,
+    "score": 85,
+    "submittedDate": "2024-02-09",
+    "feedback": "Good application of Newton's laws."
+  }
+]
+
+const { test, expect } = require('@playwright/test');
+
+const API_BASE_URL = 'http://localhost:3000';
+
+test.describe('University API Tests', () => {
+  test('GET
+)
+
+
